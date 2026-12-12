@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, brandsChanged } from "@/lib/api";
 import type { Draft, Message, Rules } from "@/lib/types";
+import { useLock } from "@/lib/use-lock";
 import { Chat, Thinking } from "./chat";
 
 const ASK = "Who are we making reels for? Paste their website or just tell me about the brand.";
@@ -20,6 +21,7 @@ export function NewProject() {
   const [error, setError] = useState<string | null>(null);
   const [seeds, setSeeds] = useState<Rules["seeds"]>("brand+wild");
   const input = useRef<HTMLInputElement>(null);
+  const lock = useLock();
 
   useEffect(() => {
     // The opening question gets the time the page opened, which only exists in the browser.
@@ -27,7 +29,8 @@ export function NewProject() {
     setMessages([{ id: "ask", role: "assistant", text: ASK, steps: [], created_at: new Date().toISOString() }]);
   }, []);
 
-  async function send(text: string) {
+  const send = (text: string) => lock("draft", () => sendNow(text));
+  async function sendNow(text: string) {
     if (pending || creating) return;
     const all = [...said, text];
     setSaid(all);
@@ -45,7 +48,8 @@ export function NewProject() {
     }
   }
 
-  async function create() {
+  const create = () => lock("create", createNow);
+  async function createNow() {
     if (!draft || creating) return;
     setCreating(true);
     setError(null);

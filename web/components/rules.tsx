@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Rules as R } from "@/lib/types";
+import { useLock } from "@/lib/use-lock";
 
 const pill = "rounded-lg bg-side px-2.5 py-1 text-[13px] font-medium";
 
@@ -66,15 +67,16 @@ function Toggle({ on, labels, disabled, onSave }: { on: boolean; labels: [string
 
 export function Rules({ rules, onSave }: { rules: R; onSave: (patch: Partial<R>) => Promise<void> }) {
   const [saving, setSaving] = useState(false);
-  async function save(patch: Partial<R>) {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await onSave(patch);
-    } finally {
-      setSaving(false);
-    }
-  }
+  const lock = useLock();
+  const save = (patch: Partial<R>) =>
+    lock("save", async () => {
+      setSaving(true);
+      try {
+        await onSave(patch);
+      } finally {
+        setSaving(false);
+      }
+    });
   return (
     <div className="space-y-3">
       <Group title="Audience">

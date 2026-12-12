@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, brandsChanged, usingFake } from "@/lib/api";
 import type { Idea, Message, Project, Rules as R, Stage } from "@/lib/types";
 import { sections, weekdayTime } from "@/lib/ui";
+import { useLock } from "@/lib/use-lock";
 import { Chat, Thinking } from "./chat";
 import { Feed } from "./feed";
 import { Detail, Pipeline } from "./pipeline";
@@ -36,6 +37,7 @@ export function Workspace({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const lastStage = useRef<Stage | undefined>(undefined);
+  const lock = useLock();
 
   const refresh = useCallback(async () => {
     try {
@@ -64,7 +66,8 @@ export function Workspace({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [polling, refresh]);
 
-  async function send(text: string) {
+  const send = (text: string) => lock("send", () => sendNow(text));
+  async function sendNow(text: string) {
     if (sending) return;
     setSending(true);
     setError(null);
@@ -90,7 +93,8 @@ export function Workspace({ id }: { id: string }) {
     }
   }
 
-  async function runBatch() {
+  const runBatch = () => lock("batch", runBatchNow);
+  async function runBatchNow() {
     if (starting || project?.stage) return;
     setStarting(true);
     try {
@@ -103,7 +107,8 @@ export function Workspace({ id }: { id: string }) {
     }
   }
 
-  async function act(idea: Idea, fn: () => Promise<Idea>) {
+  const act = (idea: Idea, fn: () => Promise<Idea>) => lock(idea.id, () => actNow(idea, fn));
+  async function actNow(idea: Idea, fn: () => Promise<Idea>) {
     if (busy.has(idea.id)) return;
     setBusy((s) => new Set(s).add(idea.id));
     try {

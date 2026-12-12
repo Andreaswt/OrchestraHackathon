@@ -31,10 +31,10 @@ export function Feed({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-1 items-center justify-center gap-4 py-4">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-4 sm:flex-row">
         <button
           onClick={() => setMuted((m) => !m)}
-          className="relative aspect-[9/16] h-[min(470px,62dvh)] shrink-0 overflow-hidden rounded-[34px] border-[7px] border-[#1b1b1b] text-left"
+          className="relative aspect-[9/16] h-[min(470px,60dvh)] shrink-0 overflow-hidden rounded-[34px] border-[7px] border-[#1b1b1b] text-left"
           style={{ background: tileColor(reel.id) }}
           title={muted ? "Tap for sound" : "Tap to mute"}
         >
@@ -63,7 +63,7 @@ export function Feed({
           </span>
         </button>
 
-        <div className="flex w-[150px] shrink-0 flex-col gap-2">
+        <div className="flex w-full max-w-[300px] shrink-0 flex-col gap-2 sm:w-[150px]">
           {test && (
             <div className="rounded-xl border border-line bg-white px-3 py-2.5">
               <p className="text-xl font-semibold tracking-tight">{test.score}%</p>

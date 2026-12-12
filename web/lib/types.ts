@@ -1,28 +1,41 @@
-// Shapes copied from CONTRACT.md. Do not drift.
+// Shapes copied from CONTRACT.md (v2). Do not drift.
+export type Rules = {
+  seeds: "brand+wild" | "brand" | "wild";
+  ideas_per_batch: number;
+  render_above: number;
+  max_renders: number;
+  test_videos: boolean;
+  post_above: number;
+  weekly: boolean;
+};
+
+export type Stage = null | "ideas" | "script_test" | "rendering" | "video_test";
+
 export type Project = {
   id: string;
+  brand_id: string;
   name: string;
-  brief: string;
-  url: string | null;
-  words: string[];
-  generating: boolean;
-  testing: boolean;
+  angle: string;
+  rules: Rules;
+  stage: Stage;
+  next_batch_at: string | null;
   error: string | null;
   created_at: string;
 };
 
-export type Audience = {
-  score: number;
-  verdict: "pass" | "fail";
-  quotes: { persona: string; text: string }[];
-  source: "brox" | "llm";
+export type Brand = {
+  id: string;
+  name: string;
+  url: string | null;
+  brief: string;
+  words: string[];
+  projects: Project[];
+  created_at: string;
 };
 
-export type Render = {
-  status: "running" | "done" | "failed";
-  video_url: string | null;
-  error: string | null;
-};
+export type Reaction = { persona: string; text: string; verdict: "stops" | "maybe" | "scrolls"; at: string | null };
+export type Test = { score: number; reactions: Reaction[]; source: "brox" | "simulated" };
+export type Render = { status: "running" | "done" | "failed"; video_url: string | null; error: string | null };
 
 export type Idea = {
   id: string;
@@ -31,10 +44,20 @@ export type Idea = {
   concept: string;
   caption: string;
   word: string | null;
-  status: "new" | "approved" | "rejected";
-  audience: Audience | null;
+  script_test: Test | null;
   render: Render | null;
+  video_test: Test | null;
+  decision: null | "post_ready" | "sent_back";
   created_at: string;
 };
 
-export type NewProject = { name: string; brief: string } | { name: string; url: string };
+export type Step = { label: string; done: boolean };
+export type Message = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  steps: Step[];
+  created_at: string;
+};
+
+export type Draft = { name: string; url: string | null; brief: string; words: string[]; summary: string };

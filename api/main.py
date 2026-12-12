@@ -94,7 +94,7 @@ def create_project(body: NewProject) -> dict[str, Any]:
         return db.create_project(name, brief, None, [])
     if "://" not in url:
         url = "https://" + url
-    key("FIRECRAWL_API_KEY"), key("OPENROUTER_API_KEY")   # fail fast, before any paid call
+    key("FIRECRAWL_API_KEY"), key("GROQ_API_KEY")   # fail fast, before any paid call
     try:
         brief, words = website.brief_from_url(name, url)
     except website.ScrapeError as e:
@@ -117,11 +117,7 @@ def plain(e: Exception) -> str:
     """An exception as one sentence a founder can act on."""
     status = getattr(e, "status_code", None)
     if status == 401:
-        return "OpenRouter rejected OPENROUTER_API_KEY. Check the key in api/.env."
-    if status == 402:
-        return "The OpenRouter account is out of credit."
-    if status == 429:
-        return "OpenRouter is rate-limiting us. Wait a minute and try again."
+        return "Groq rejected GROQ_API_KEY. Check the key in api/.env."
     return str(e)[:300] or type(e).__name__
 
 
@@ -146,7 +142,7 @@ def generate(pid: str, body: Generate | None = None) -> dict[str, Any]:
     count = (body or Generate()).count
     if not 1 <= count <= 50:
         raise HTTPException(422, "count must be between 1 and 50.")
-    key("OPENROUTER_API_KEY")
+    key("GROQ_API_KEY")
     if not db.start_job(pid, "generating"):
         raise HTTPException(409, "Ideas are already being generated for this project. Wait for it to finish.")
 
@@ -178,7 +174,7 @@ def score_audience(pid: str) -> dict[str, Any]:
     todo = [i for i in db.list_ideas(pid) if i["audience"] is None]
     if not todo:
         return project
-    key("OPENROUTER_API_KEY")
+    key("GROQ_API_KEY")
     if not db.start_job(pid, "testing"):
         raise HTTPException(409, "An audience test is already running for this project.")
 

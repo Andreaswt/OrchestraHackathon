@@ -1,4 +1,4 @@
-"""smoke.run against the app in-process (TestClient is an httpx.Client), OpenRouter and Firecrawl faked."""
+"""smoke.run against the app in-process (TestClient is an httpx.Client), Groq and Firecrawl faked."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from fastapi.testclient import TestClient
 
 import smoke
 import website
-from test_api import FakeOpenRouter, FakeResponse, client, openrouter  # noqa: F401  (fixtures)
+from test_api import FakeGroq, FakeResponse, client, groq  # noqa: F401  (fixtures)
 
 
-def test_smoke_from_brief(client: TestClient, openrouter: FakeOpenRouter) -> None:
+def test_smoke_from_brief(client: TestClient, groq: FakeGroq) -> None:
     lines: list[str] = []
     ideas = smoke.run(client, poll=0.1, out=lines.append)
     assert len(ideas) == 4 and all(i["audience"]["score"] == 80 and i["word"] for i in ideas)
@@ -22,7 +22,7 @@ def test_smoke_from_brief(client: TestClient, openrouter: FakeOpenRouter) -> Non
     assert project["brief"].startswith("# Brief: Creia") and project["words"] == []
 
 
-def test_smoke_from_url(client: TestClient, openrouter: FakeOpenRouter, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_smoke_from_url(client: TestClient, groq: FakeGroq, monkeypatch: pytest.MonkeyPatch) -> None:
     scraped: list[str] = []
 
     def fake_post(url: str, **kw: Any) -> FakeResponse:
@@ -38,5 +38,5 @@ def test_smoke_from_url(client: TestClient, openrouter: FakeOpenRouter, monkeypa
 
 
 def test_smoke_fails_loudly_without_a_key(client: TestClient) -> None:
-    with pytest.raises(smoke.SmokeFailed, match="HTTP 503: OPENROUTER_API_KEY is not set"):
+    with pytest.raises(smoke.SmokeFailed, match="HTTP 503: GROQ_API_KEY is not set"):
         smoke.run(client, poll=0.1, out=lambda s: None)

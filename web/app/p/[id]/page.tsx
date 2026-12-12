@@ -1,15 +1,15 @@
 import { Suspense } from "react";
-import { Board } from "@/components/board";
+import { Workspace } from "@/components/workspace";
 
-async function BoardFor({ params }: { params: Promise<{ id: string }> }) {
+async function WorkspaceFor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <Board key={id} id={id} />;
+  return <Workspace key={id} id={id} />;
 }
 
 export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
-      <BoardFor params={params} />
+      <WorkspaceFor params={params} />
     </Suspense>
   );
 }

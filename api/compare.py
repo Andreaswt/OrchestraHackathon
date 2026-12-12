@@ -3,7 +3,7 @@
     uv run compare.py briefs/corner.md --n 50      ->  data/compare-corner.json
     uv run compare.py <project id> --n 50          ->  data/compare-<project name>.json
 
-Naive is the take-home's naive.py (same prompt, same model, independent calls). The harness is harness.generate
+Naive is the take-home's naive.py (same prompt, independent calls, on the harness's writer model). The harness is harness.generate
 with empty memory. Ideas are counted as the take-home's evaluate.py counts them: "hook. concept" embedded with
 all-MiniLM-L6-v2, clustered in run order, a post joining the most similar idea if at least THRESHOLD similar.
 THRESHOLD is the value evaluate.py fitted to 120 labelled same/different pairs (runs/eval/pairs.jsonl, best
@@ -24,10 +24,10 @@ import numpy as np
 
 import db
 import harness
-from helpers import MissingKey, key, llm
+from helpers import STRONG, MissingKey, key, llm
 
 THRESHOLD = 0.61
-NAIVE_MODEL = "openai/gpt-4o-mini"
+NAIVE_MODEL = STRONG   # naive.py used gpt-4o-mini (OpenRouter); here: the harness's own writer
 NAIVE_PROMPT = ("You are a brilliant creative director. Write one short-form video post for this "
                 "brief: an on-screen hook (max 10 words), the concept (what happens in the video, "
                 "max 40 words) and a caption. Be original.\n\n")
@@ -98,7 +98,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=50)
     args = ap.parse_args()
     try:
-        key("OPENROUTER_API_KEY")
+        key("GROQ_API_KEY")
     except MissingKey as e:
         raise SystemExit(str(e))
     name, brief, words = load(args.target)

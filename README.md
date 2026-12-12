@@ -16,4 +16,4 @@ cd api && uv run compare.py briefs/creia.md --n 50
 
 Checks: `cd api && uv run pytest -q` (no keys needed) · `uv run smoke.py [--url]` runs the real path against
 the running API: a project, 4 ideas and an audience test, no render.
-Docs: [docs/render.md](docs/render.md) (model, cost per clip) · [docs/brox.md](docs/brox.md) (why scores say "llm").
+Docs: [docs/groq.md](docs/groq.md) (models, rate limits, cost of a batch) · [docs/render.md](docs/render.md) (model, cost per clip) · [docs/brox.md](docs/brox.md) (why scores say "llm").

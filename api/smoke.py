@@ -1,5 +1,5 @@
 """Smoke test of the real path against a running API, cheaply: one project, 4 ideas, one audience test.
-No render (that costs money). Needs the API running with OPENROUTER_API_KEY (and FIRECRAWL_API_KEY for --url).
+No render (that costs money). Needs the API running with GROQ_API_KEY (and FIRECRAWL_API_KEY for --url).
 
     uv run smoke.py                 # project from briefs/creia.md
     uv run smoke.py --url           # project from https://creia.com (Firecrawl + LLM brief)

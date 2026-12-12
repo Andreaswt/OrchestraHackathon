@@ -1,77 +1,111 @@
-# Reels agent: the one source of truth both halves build against
+# Reel Room: the one source of truth both halves build against (v2)
 
 ## What it is (read this first)
-A web app in the style of getenergy.com: calm, white, lots of space, one thing per screen.
-A small founder (demo client: Creia, single-serve creatine, London) makes short vertical reels.
+An Energy-style workspace (getenergy.com) where a small brand gets reels made by a team of assistants,
+and stays in charge by chatting and setting rules. Demo client: Creia (creia.com, single-serve creatine, London).
+The design is the owner's mockups in `docs/design/` (A new project chat, B pipeline / idea detail / rules, C feed).
+Match their layout and calm style. When the mockups and this file disagree on data, this file wins.
 
-1. **Projects.** One project = one brand or campaign. Create it from a typed brief, OR from a URL:
-   Firecrawl scrapes the site, an LLM writes the brief and pulls a pool of concrete seed words.
-2. **Idea board.** The agent generates many reel ideas (hook, concept, caption). Creativity comes from
-   `api/harness.py` (the owner's own pipeline): each idea is seeded with "Idea related to WORD: STEM..."
-   so ideas don't collapse to the same one; embedding memory drops repeats; a gate drops bad ones.
-   Each card shows its seed word, so you can see where the idea came from.
-3. **Audience test.** Before rendering anything, ideas are scored by digital twins of the target
-   audience (Brox). Text is cheap, video is expensive: only ideas that pass get rendered (fal), 9:16.
+The loop, all automatic once started (a "batch"):
+1. **Ideas.** `api/harness.py` writes ideas (hook, concept, caption). Each is seeded with a word ("Idea related to
+   night bus: ..."), from the brand's site (Firecrawl) and/or random nouns: that is the creativity engine.
+2. **Script test.** Every idea is scored by audience twins (Brox, MOCKED for now as an LLM panel: always label it).
+3. **Render.** Ideas scoring >= `rules.render_above` are rendered with fal (9:16), strongest first, max `rules.max_renders`.
+4. **Video test.** If `rules.test_videos`, each rendered reel is scored again (watch-to-end %).
+5. **Feed.** Rendered reels wait in the Feed. The human marks each post-ready or sends it back.
 
-Flow: project -> generate ideas -> audience test -> approve -> render -> reel on the card.
+The human talks to it in the chat ("Run this week's batch", "Only render the really strong ones, max 5",
+"Why did the night bus one win?"). The chat is a real LLM agent with tools, not canned replies.
 
 ## Layout
-- `api/` Python 3.12, FastAPI, uv. SQLite file `api/data/app.db`. Port 8000.
-- `web/` Next.js (App Router, TypeScript strict) + Tailwind. Port 3000. Calls `http://localhost:8000`
-  (env `NEXT_PUBLIC_API_URL`).
-- Keys live in `api/.env` (never committed): `OPENROUTER_API_KEY`, `FIRECRAWL_API_KEY`, `FAL_KEY`. (Brox has no public API: see docs/brox.md.)
+- `api/` Python 3.12, FastAPI, uv, SQLite `api/data/app.db`, port 8000. LLM: Groq. Keys in `api/.env`.
+- `web/` Next.js App Router, TypeScript strict, Tailwind, port 3000. `NEXT_PUBLIC_API_URL` unset = fake data.
 
 ## Data (JSON shapes, exactly)
 ```ts
-type Project = {
+type Brand = {
   id: string; name: string;
-  brief: string;            // markdown, same format as api/briefs/*.md
-  url: string | null;       // set when created from a URL
-  words: string[];          // seed pool. From the site when url is set, else [] (harness uses random nouns)
-  generating: boolean;      // true while a generate job runs
-  testing: boolean;         // true while an audience test runs
-  error: string | null;     // last background-job failure in plain English (generate/audience); cleared when a new job starts
-  created_at: string;       // ISO
+  url: string | null;
+  brief: string;                 // markdown, format of api/briefs/creia.md
+  words: string[];               // seed words from the site ([] if made from a typed brief)
+  projects: Project[];           // its campaigns, newest first
+  created_at: string;
 };
 
-type Audience = {
-  score: number;            // 0-100, share of twins who'd watch to the end / share
-  verdict: "pass" | "fail"; // pass = score >= 60
-  quotes: { persona: string; text: string }[];   // 2-4 short reactions
-  source: "brox" | "llm";   // which engine scored it, shown in the UI so we never fake Brox
+type Rules = {
+  seeds: "brand+wild" | "brand" | "wild";   // seed words: ~70/30 mix, site only, random nouns only
+  ideas_per_batch: number;       // default 12
+  render_above: number;          // 0-100, default 70
+  max_renders: number;           // default 5, protects fal credits
+  test_videos: boolean;          // default true
+  post_above: number;            // 0-100, default 75: video score that counts as "ready to post"
+  weekly: boolean;               // default false. true = a batch starts by itself every Monday 09:00
 };
 
-type Render = {
-  status: "running" | "done" | "failed";
-  video_url: string | null;
-  error: string | null;
+type Project = {                 // a campaign of one brand, e.g. "Exam season reels"
+  id: string; brand_id: string; name: string;
+  angle: string;                 // extra brief for this campaign ("exam season"); may be ""
+  rules: Rules;
+  stage: null | "ideas" | "script_test" | "rendering" | "video_test";   // null = idle
+  next_batch_at: string | null;  // ISO, set when rules.weekly
+  error: string | null;          // last failure in plain English, cleared when a batch starts
+  created_at: string;
 };
+
+type Reaction = { persona: string; text: string; verdict: "stops" | "maybe" | "scrolls"; at: string | null };
+// persona like "Student, 20". at = "0:02" for video tests, null for script tests
+
+type Test = { score: number; reactions: Reaction[]; source: "brox" | "simulated" };
+
+type Render = { status: "running" | "done" | "failed"; video_url: string | null; error: string | null };
 
 type Idea = {
   id: string; project_id: string;
   hook: string; concept: string; caption: string;
-  word: string | null;      // the seed word that produced it
-  status: "new" | "approved" | "rejected";
-  audience: Audience | null;
+  word: string | null;           // the seed word
+  script_test: Test | null;
   render: Render | null;
+  video_test: Test | null;
+  decision: null | "post_ready" | "sent_back";
   created_at: string;
 };
+
+type Step = { label: string; done: boolean };     // a checklist line in an assistant message
+type Message = {
+  id: string; role: "user" | "assistant";
+  text: string;                  // plain text, **bold** allowed
+  steps: Step[];                 // live-updated while a batch it started runs
+  created_at: string;
+};
+
+type Draft = { name: string; url: string | null; brief: string; words: string[]; summary: string };
 ```
+
+Pipeline sections in the UI are derived, not stored:
+Ideas = all · Passed = script_test.score >= render_above · Rendering = render.status running ·
+Ready to post = render done and (video_test.score >= post_above or !test_videos) and decision != sent_back.
+Feed = render done and decision == null.
 
 ## Endpoints
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | /projects | | Project[] newest first |
-| POST | /projects | `{name, brief}` or `{name, url}` | 201 Project (url: scrape + write brief first, may take ~20s) |
+| GET | /brands | | Brand[] with projects (sidebar) |
+| POST | /drafts | `{text}` (a URL or a description) | `{reply: Message, draft: Draft}`. URL: Firecrawl + brief. Steps like "Read 5 pages of their site", "Wrote a first brief" |
+| POST | /brands | `{draft: Draft, project_name}` | 201 Brand, with one project |
+| POST | /brands/{id}/projects | `{name, angle}` | 201 Project |
 | GET | /projects/{id} | | Project |
-| POST | /projects/{id}/generate | `{count}` 1-50 (default 10) | 202 Project with `generating: true`. 409 if already generating |
-| GET | /projects/{id}/ideas | | Idea[] newest first. The UI polls this and the project every 2s while `generating`, `testing` or any render is running |
-| POST | /projects/{id}/audience | | 202 Project with `testing: true` (false if nothing to test). Scores every idea with `audience == null`. 409 if already testing |
-| PATCH | /ideas/{id} | `{status}` | Idea |
-| POST | /ideas/{id}/render | | 200 Idea with `render.status = "running"`. 409 unless approved, or if already running |
+| PATCH | /projects/{id} | `{rules?: Partial<Rules>, name?, angle?}` | Project |
+| GET | /projects/{id}/messages | | Message[] oldest first |
+| POST | /projects/{id}/messages | `{text}` | Message[] (the user's + the assistant's reply). The agent may start a batch or change rules |
+| POST | /projects/{id}/batch | | 202 Project (stage "ideas"). 409 if one is running |
+| GET | /projects/{id}/ideas | | Idea[] newest first |
+| PATCH | /ideas/{id} | `{decision}` | Idea |
+| POST | /ideas/{id}/render | | Idea. Manual render of any idea (409 if running) |
 
-Errors: HTTP 4xx/5xx with `{detail: string}` in plain English. No silent fallbacks: a missing key is an error that says which key.
+The UI polls project, ideas and messages every 2s while `stage != null` or any render runs.
+Errors: `{detail: string}` in plain English. A missing key names the key. Groq 429s are waited out, never shown as failures.
 
 ## Rules for both halves
-- Smallest thing that works end to end beats more features. No caches, queues, retries layers, or config nobody changes.
-- Don't change this file on your own. If the contract is wrong, say so in your final message and the director changes it.
+- Smallest thing that works end to end. No caches, queues, retry layers, or config nobody changes.
+- Never fake silently: Brox is labelled "simulated" until real access exists.
+- Don't change this file. If it's wrong, say so in your final message and the director changes it.

@@ -30,5 +30,5 @@
 One call builds 5 personas from the brief's **Audience** line (spread across the range, one sceptic). Then, per
 idea, one call has all 5 react in their own voice: would they watch to the end, would they share, one sentence.
 `score` = % of the 5 who'd watch to the end or share; `pass` at >= 60 (3 of 5). Quotes: up to 2 yes + 2 no.
-The same panel judges every idea in a batch. Model: `openai/gpt-4o-mini`, about $0.0005 per idea.
+The same panel judges every idea in a batch. Model: `openai/gpt-oss-120b` on Groq (free tier, ~1.2K tokens per idea).
 Caveat: an LLM panel is a sanity filter, not audience research. That gap is exactly what Brox claims to close.

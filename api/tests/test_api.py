@@ -1,5 +1,5 @@
 """End-to-end through the HTTP API, with the network faked at its three boundaries only:
-helpers.chat (OpenRouter), httpx.post in website (Firecrawl) and render.fal_run (fal)."""
+helpers.chat (Groq), httpx.post in website (Firecrawl) and render.fal_run (fal)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ TOPICS = ["a night bus driver's thermos", "a rainy queue at a cash machine", "a 
           "a lost passport at the airport", "a tomato plant on a balcony", "a vinyl record shop closing"]
 
 
-class FakeOpenRouter:
+class FakeGroq:
     """Answers each prompt the way the real models would, in shape."""
 
     def __init__(self) -> None:
@@ -60,6 +60,7 @@ class FakeOpenRouter:
             return json.dumps({"checks": [{"i": i, "on_brief": True, "violates": False, "garbled": False,
                                            "weird": False, "why": "fine"} for i in range(n)]})
         if "Build a panel" in prompt:
+            time.sleep(0.3)   # long enough that a second audience request lands while this one runs
             return json.dumps({"personas": [{"name": f"P{i}, 2{i}", "about": "Scrolls on the bus."} for i in range(5)]})
         if "This reel comes up" in prompt:
             return json.dumps({"reactions": [{"persona": f"P{i}, 2{i}", "watches_to_end": i < 4, "would_share": False,
@@ -85,9 +86,9 @@ def client() -> TestClient:
 
 
 @pytest.fixture
-def openrouter(monkeypatch: pytest.MonkeyPatch) -> FakeOpenRouter:
-    fake = FakeOpenRouter()
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+def groq(monkeypatch: pytest.MonkeyPatch) -> FakeGroq:
+    fake = FakeGroq()
+    monkeypatch.setenv("GROQ_API_KEY", "test")
     monkeypatch.setattr(helpers, "chat", fake)
     return fake
 
@@ -112,7 +113,7 @@ def new_project(client: TestClient) -> dict:
 def test_missing_keys_say_which(client: TestClient) -> None:
     project = new_project(client)   # a typed brief needs no key
     r = client.post(f"/projects/{project['id']}/generate", json={"count": 3})
-    assert r.status_code == 503 and "OPENROUTER_API_KEY" in r.json()["detail"]
+    assert r.status_code == 503 and "GROQ_API_KEY" in r.json()["detail"]
     r = client.post("/projects", json={"name": "Creia", "url": "creia.com"})
     assert r.status_code == 503 and "FIRECRAWL_API_KEY" in r.json()["detail"]
     assert client.get(f"/projects/{project['id']}").json()["generating"] is False
@@ -133,7 +134,7 @@ def test_projects_crud_and_errors(client: TestClient) -> None:
 
 # ------------------------------------------------------------------ the whole flow
 
-def test_generate_audience_approve_render(client: TestClient, openrouter: FakeOpenRouter,
+def test_generate_audience_approve_render(client: TestClient, groq: FakeGroq,
                                           monkeypatch: pytest.MonkeyPatch) -> None:
     project = new_project(client)
     r = client.post(f"/projects/{project['id']}/generate", json={"count": 4})
@@ -149,7 +150,7 @@ def test_generate_audience_approve_render(client: TestClient, openrouter: FakeOp
     assert idea["status"] == "new" and idea["audience"] is None and idea["render"] is None
     assert all(i["word"] for i in ideas)
     assert ideas[0]["created_at"] >= ideas[-1]["created_at"]   # newest first
-    assert set(openrouter.calls) == {harness.MODELS["explore"], harness.MODELS["write"]}   # gate uses the write model
+    assert set(groq.calls) == {harness.MODELS["explore"], harness.MODELS["write"], harness.MODELS["gate"]}
 
     # a second batch remembers the first: no repeats of earlier hooks
     client.post(f"/projects/{project['id']}/generate", json={"count": 3})
@@ -204,11 +205,11 @@ def test_generate_audience_approve_render(client: TestClient, openrouter: FakeOp
 
 # ------------------------------------------------------------------ URL projects
 
-def test_project_from_url(client: TestClient, openrouter: FakeOpenRouter, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_project_from_url(client: TestClient, groq: FakeGroq, monkeypatch: pytest.MonkeyPatch) -> None:
     scraped: list[str] = []
 
     def fake_post(url: str, **kw: Any) -> FakeResponse:
-        assert url == "https://api.firecrawl.dev/v1/scrape" and kw["headers"]["Authorization"] == "Bearer fc"
+        assert url == "https://api.firecrawl.dev/v2/scrape" and kw["headers"]["Authorization"] == "Bearer fc"
         page = kw["json"]["url"]
         scraped.append(page)
         if page.endswith("/broken"):
@@ -244,16 +245,17 @@ def test_word_mix_is_about_70_30() -> None:
     share = sum(w in words for w in picks) / len(picks)
     assert 0.66 < share < 0.74
     assert all(harness.pick_word(rng, []) in harness.NOUNS for _ in range(50))
+    assert "suicide" not in harness.NOUNS and len(harness.NOUNS) > 1900 and all(w.islower() for w in harness.NOUNS)
 
 
-def test_memory_drops_repeats(openrouter: FakeOpenRouter, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_memory_drops_repeats(groq: FakeGroq, monkeypatch: pytest.MonkeyPatch) -> None:
     """The writer keeps returning the same idea: memory lets one through, then stops."""
     def same(model: str, messages: list[dict], temperature: float, response_format: dict | None = None) -> str:
         prompt = messages[-1]["content"]
         if "Turn each seed below" in prompt:
             return json.dumps({"posts": [{"i": 0, "hook": "Same hook", "concept": "Same concept every time.",
                                           "caption": "c"}]})
-        return openrouter(model, messages, temperature, response_format)
+        return groq(model, messages, temperature, response_format)
 
     monkeypatch.setattr(helpers, "chat", same)
     ideas = list(harness.generate(BRIEF, [], [], count=3, rng=random.Random(0)))
@@ -267,7 +269,7 @@ def done(client: TestClient, pid: str) -> dict:
         client.get(f"/projects/{pid}").json()))
 
 
-def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, openrouter: FakeOpenRouter,
+def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, groq: FakeGroq,
                                                             monkeypatch: pytest.MonkeyPatch) -> None:
     pid = new_project(client)["id"]
 
@@ -277,14 +279,14 @@ def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, o
     def broken_writer(model: str, messages: list[dict], temperature: float, response_format: dict | None = None) -> str:
         if "Turn each seed below" in messages[-1]["content"]:
             raise Unauthorized("Error code: 401 - {'error': {'message': 'User not found.'}}")
-        return openrouter(model, messages, temperature, response_format)
+        return groq(model, messages, temperature, response_format)
 
     monkeypatch.setattr(helpers, "chat", broken_writer)
     client.post(f"/projects/{pid}/generate", json={"count": 2})
     p = done(client, pid)
-    assert p["error"] == "Generating ideas failed: OpenRouter rejected OPENROUTER_API_KEY. Check the key in api/.env."
+    assert p["error"] == "Generating ideas failed: Groq rejected GROQ_API_KEY. Check the key in api/.env."
 
-    monkeypatch.setattr(helpers, "chat", openrouter)
+    monkeypatch.setattr(helpers, "chat", groq)
     r = client.post(f"/projects/{pid}/generate", json={"count": 2})
     assert r.json()["error"] is None and r.json()["generating"] is True   # a new job clears the old error
     assert done(client, pid)["error"] is None
@@ -293,7 +295,7 @@ def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, o
     def no_panel(model: str, messages: list[dict], temperature: float, response_format: dict | None = None) -> str:
         if "Build a panel" in messages[-1]["content"]:
             return json.dumps({"personas": []})
-        return openrouter(model, messages, temperature, response_format)
+        return groq(model, messages, temperature, response_format)
 
     monkeypatch.setattr(helpers, "chat", no_panel)
     assert client.post(f"/projects/{pid}/audience").json()["testing"] is True
@@ -306,7 +308,7 @@ def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, o
     def one_bad(model: str, messages: list[dict], temperature: float, response_format: dict | None = None) -> str:
         if first["hook"] in messages[-1]["content"]:
             raise RuntimeError("timeout")
-        return openrouter(model, messages, temperature, response_format)
+        return groq(model, messages, temperature, response_format)
 
     monkeypatch.setattr(helpers, "chat", one_bad)
     client.post(f"/projects/{pid}/audience")
@@ -316,7 +318,7 @@ def test_failed_jobs_show_an_error_and_a_new_job_clears_it(client: TestClient, o
     assert [i["audience"] is None for i in ideas] == [i["id"] == first["id"] for i in ideas]
 
 
-def test_too_few_ideas_is_reported(client: TestClient, openrouter: FakeOpenRouter,
+def test_too_few_ideas_is_reported(client: TestClient, groq: FakeGroq,
                                    monkeypatch: pytest.MonkeyPatch) -> None:
     pid = new_project(client)["id"]
     monkeypatch.setattr(harness, "generate", lambda *a: iter([{"hook": "h", "concept": "c", "caption": "x"}]))

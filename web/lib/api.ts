@@ -1,14 +1,20 @@
-import type { Idea, NewProject, Project } from "./types";
+import type { Brand, Draft, Idea, Message, Project, Rules } from "./types";
 import { fake } from "./fake";
 
+export type ProjectPatch = { rules?: Partial<Rules>; name?: string; angle?: string };
+
 export type Api = {
-  listProjects(): Promise<Project[]>;
-  createProject(body: NewProject): Promise<Project>;
+  listBrands(): Promise<Brand[]>;
+  draft(text: string): Promise<{ reply: Message; draft: Draft }>;
+  createBrand(draft: Draft, project_name: string): Promise<Brand>;
+  createProject(brandId: string, name: string, angle: string): Promise<Project>;
   getProject(id: string): Promise<Project>;
-  generate(id: string, count?: number): Promise<Project>;
+  patchProject(id: string, patch: ProjectPatch): Promise<Project>;
+  listMessages(id: string): Promise<Message[]>;
+  sendMessage(id: string, text: string): Promise<Message[]>;
+  startBatch(id: string): Promise<Project>;
   listIdeas(id: string): Promise<Idea[]>;
-  testAudience(id: string): Promise<Project>;
-  setStatus(ideaId: string, status: Idea["status"]): Promise<Idea>;
+  decide(ideaId: string, decision: Idea["decision"]): Promise<Idea>;
   render(ideaId: string): Promise<Idea>;
 };
 
@@ -32,16 +38,24 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 const real: Api = {
-  listProjects: () => call("GET", "/projects"),
-  createProject: (body) => call("POST", "/projects", body),
+  listBrands: () => call("GET", "/brands"),
+  draft: (text) => call("POST", "/drafts", { text }),
+  createBrand: (draft, project_name) => call("POST", "/brands", { draft, project_name }),
+  createProject: (brandId, name, angle) => call("POST", `/brands/${brandId}/projects`, { name, angle }),
   getProject: (id) => call("GET", `/projects/${id}`),
-  generate: (id, count = 10) => call("POST", `/projects/${id}/generate`, { count }),
+  patchProject: (id, patch) => call("PATCH", `/projects/${id}`, patch),
+  listMessages: (id) => call("GET", `/projects/${id}/messages`),
+  sendMessage: (id, text) => call("POST", `/projects/${id}/messages`, { text }),
+  startBatch: (id) => call("POST", `/projects/${id}/batch`),
   listIdeas: (id) => call("GET", `/projects/${id}/ideas`),
-  testAudience: (id) => call("POST", `/projects/${id}/audience`),
-  setStatus: (ideaId, status) => call("PATCH", `/ideas/${ideaId}`, { status }),
+  decide: (ideaId, decision) => call("PATCH", `/ideas/${ideaId}`, { decision }),
   render: (ideaId) => call("POST", `/ideas/${ideaId}/render`),
 };
 
 // The one switch: NEXT_PUBLIC_API_URL unset = fake, set = real API.
 export const api: Api = BASE ? real : fake;
 export const usingFake = !BASE;
+
+/** Fired after anything that changes the sidebar (new brand, stage change). */
+export const BRANDS_CHANGED = "brands-changed";
+export const brandsChanged = () => window.dispatchEvent(new Event(BRANDS_CHANGED));

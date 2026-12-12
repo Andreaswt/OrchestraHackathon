@@ -27,16 +27,22 @@ from typing import Any
 
 import numpy as np
 
-from helpers import llm, strict
+from helpers import SMALL, STRONG, JUDGE, llm, strict
 
-MODELS = {"explore": "meta-llama/llama-3.1-8b-instruct", "write": "openai/gpt-4o-mini", "gate": "openai/gpt-4o-mini"}
+MODELS = {"explore": SMALL, "write": STRONG, "gate": JUDGE}
 K = 2                   # ideas per round
 SEED_SIMILARITY = 0.80  # drop a seed this close to an earlier seed
 POST_SIMILARITY = 0.75  # drop an idea this close to an earlier idea
 PROJECT_WORD_SHARE = 0.7
 
 VOCAB = Path(__file__).parent / "vocab"
-NOUNS = (VOCAB / "nouns.txt").read_text().split()   # 2,000 most common English nouns
+# Seed words show on the idea cards, so words no brand wants next to its name are left out.
+OFF_LIMITS = set("""abortion abuse alcohol anxiety blood body bomb cancer christ church crime death depression devil diet
+disease drug drugs election funeral god gun guns hell hitler hospital illness jesus killing murder patient police
+politics prison racism rape religion russia sex sexual shooting slave slavery suicide terror terrorist victim
+violence virus war weapon weapons weight""".split())
+NOUNS = [w.lower() for w in (VOCAB / "nouns.txt").read_text().split()   # 2,000 most common English nouns
+         if w.lower() not in OFF_LIMITS]
 STEMS = (VOCAB / "stems.txt").read_text().split()   # 3-letter starts of the 5,000 most common words
 STOP_WORDS = set("""the and for with you your this that from are was were have has had not but they them their
 his her she him who what when where how all can will just into out about over after before while our its it's
@@ -63,7 +69,7 @@ def embed(texts: list[str]) -> np.ndarray:
 
 def pick_word(rng: random.Random, words: list[str]) -> str:
     if words and rng.random() < PROJECT_WORD_SHARE:
-        return rng.choice(words)
+        return rng.choice(words).lower()
     return rng.choice(NOUNS)
 
 

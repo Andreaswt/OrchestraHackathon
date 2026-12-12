@@ -1,25 +1,25 @@
 import type { Metadata } from "next";
-import { DM_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import { Sidebar } from "@/components/sidebar";
 import "./globals.css";
 
-const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Reels",
-  description: "Reel ideas, tested on your audience before you render.",
+  title: "Reel Room",
+  description: "A small team of assistants that makes, tests and renders reels for your brand.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${dmSans.variable} antialiased`}>
+    <html lang="en" className={`${inter.variable} antialiased`}>
       <body className="font-sans">
-        <div className="md:flex min-h-dvh">
-          <Suspense fallback={<aside className="hidden md:block w-60 shrink-0 border-r border-line bg-side" />}>
+        <div className="md:flex md:h-dvh">
+          <Suspense fallback={<aside className="hidden h-dvh w-60 shrink-0 border-r border-line bg-side md:block" />}>
             <Sidebar />
           </Suspense>
-          <main className="flex-1 min-w-0">{children}</main>
+          <main className="h-[calc(100dvh-3.5rem)] min-w-0 flex-1 md:h-dvh">{children}</main>
         </div>
       </body>
     </html>

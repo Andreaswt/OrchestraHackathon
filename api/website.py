@@ -10,9 +10,9 @@ from urllib.parse import urldefrag, urlparse
 
 import httpx
 
-from helpers import key, llm, strict
+from helpers import STRONG, key, llm, strict
 
-MODEL = "openai/gpt-4o-mini"
+MODEL = STRONG
 EXAMPLE = (Path(__file__).parent / "briefs" / "corner.md").read_text()
 SKIP = ("login", "signin", "sign-in", "account", "cart", "checkout", "basket", "privacy", "terms", "cookie",
         "policy", "legal", "careers", "jobs", "wp-", "cdn-cgi", "mailto:", "tel:", ".pdf", ".jpg", ".png", ".xml")
@@ -24,8 +24,8 @@ class ScrapeError(RuntimeError):
 
 
 def scrape(url: str) -> dict[str, Any]:
-    """Firecrawl /v1/scrape: the network boundary. Returns {markdown, links}."""
-    resp = httpx.post("https://api.firecrawl.dev/v1/scrape", timeout=60,
+    """Firecrawl /v2/scrape: the network boundary. Returns {markdown, links}."""
+    resp = httpx.post("https://api.firecrawl.dev/v2/scrape", timeout=60,
                       headers={"Authorization": f"Bearer {key('FIRECRAWL_API_KEY')}"},
                       json={"url": url, "formats": ["markdown", "links"], "onlyMainContent": True})
     body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}

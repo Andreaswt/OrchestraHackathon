@@ -7,9 +7,9 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from helpers import llm, strict
+from helpers import STRONG, llm, strict
 
-MODEL = "openai/gpt-4o-mini"
+MODEL = STRONG   # off the gate's per-minute budget; spreads scores more than qwen did on the same ideas
 PANEL = 5
 PASS = 60
 

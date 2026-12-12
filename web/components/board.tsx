@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, usingFake } from "@/lib/api";
 import type { Idea, Project } from "@/lib/types";
-import { IdeaCard, CardSkeleton } from "./idea-card";
+import { IdeaCard, CardSkeleton, Player, ReelTile } from "./idea-card";
 import { PROJECTS_CHANGED } from "./sidebar";
 
 type Filter = "all" | "passed" | "approved" | "reels";
@@ -22,6 +22,7 @@ export function Board({ id }: { id: string }) {
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [showBrief, setShowBrief] = useState(false);
+  const [playing, setPlaying] = useState<string | null>(null);
   const wasGenerating = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -186,7 +187,14 @@ export function Board({ id }: { id: string }) {
             )}
           </div>
 
-          <div className="mt-5 grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filter === "reels" ? (
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {shown.map((idea) => (
+                <ReelTile key={idea.id} idea={idea} onPlay={() => setPlaying(idea.id)} />
+              ))}
+            </div>
+          ) : (
+          <div className="mt-5 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {loading && [0, 1, 2].map((n) => <CardSkeleton key={n} />)}
             {shown.map((idea) => (
               <IdeaCard
@@ -196,15 +204,21 @@ export function Board({ id }: { id: string }) {
                 scoring={testing && !idea.audience}
                 onStatus={(status) => act(idea, () => api.setStatus(idea.id, status))}
                 onRender={() => act(idea, () => api.render(idea.id))}
+                onPlay={() => setPlaying(idea.id)}
               />
             ))}
             {generating && filter === "all" && <CardSkeleton />}
           </div>
+          )}
 
           {!loading && shown.length === 0 && !generating && (
             <p className="mt-16 text-center text-sm text-muted">Nothing here yet.</p>
           )}
         </>
+      )}
+
+      {playing && (ideas ?? []).some((i) => i.id === playing) && (
+        <Player idea={(ideas ?? []).find((i) => i.id === playing) as Idea} onClose={() => setPlaying(null)} />
       )}
 
       {usingFake && (

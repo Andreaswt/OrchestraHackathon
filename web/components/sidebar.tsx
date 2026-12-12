@@ -66,7 +66,7 @@ export function Sidebar() {
         {list}
       </aside>
 
-      <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-white/90 px-5 backdrop-blur md:hidden">
+      <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-white px-5 md:hidden">
         <Link href="/" className="text-[15px] font-semibold tracking-tight">
           reels
         </Link>

@@ -1,5 +1,8 @@
 // In-browser stand-in for the API, used when NEXT_PUBLIC_API_URL is unset.
 // Same shapes and timings as CONTRACT.md. State lives in sessionStorage.
+// Failure paths, so they can be seen on screen:
+// - the "rain" idea's first render fails (Render again succeeds);
+// - a project's second Generate stops after 3 ideas and sets project.error.
 import type { Api } from "./api";
 import type { Idea, Project } from "./types";
 
@@ -58,9 +61,18 @@ const QUOTES = [
   { persona: "Lena, 29, nurse", text: "Love that it's not a shouty gym ad." },
 ];
 
-function startGenerate(pid: string, count: number) {
+function startGenerate(pid: string, count: number, failAfter: number | null) {
   let made = 0;
   const tick = () => {
+    if (failAfter !== null && made >= failAfter) {
+      mutate((s) =>
+        Object.assign(project(s, pid), {
+          generating: false,
+          error: `OpenRouter rate limit hit after ${made} ideas. Try Generate again in a minute.`,
+        }),
+      );
+      return;
+    }
     mutate((s) => {
       const used = s.ideas.filter((i) => i.project_id === pid).length;
       const sample = SAMPLES[used % SAMPLES.length];
@@ -102,8 +114,9 @@ export const fake: Api = {
   async generate(pid, count = 10) {
     await wait(200);
     if (load().projects.find((p) => p.id === pid)?.generating) throw new Error("Already generating ideas for this project.");
+    const hadIdeas = load().ideas.some((i) => i.project_id === pid);
     mutate((s) => Object.assign(project(s, pid), { generating: true, error: null }));
-    startGenerate(pid, count);
+    startGenerate(pid, count, hadIdeas ? 3 : null);
     return copy(project(load(), pid));
   },
   async listIdeas(pid) {
@@ -147,9 +160,11 @@ export const fake: Api = {
   async render(iid) {
     await wait(300);
     let out: Idea | undefined;
+    let fail = false;
     mutate((s) => {
       const idea = s.ideas.find((i) => i.id === iid);
       if (!idea) throw new Error("Idea not found.");
+      fail = idea.word === "rain" && idea.render === null;
       if (idea.status !== "approved") throw new Error("Approve the idea before rendering it.");
       if (idea.render?.status === "running") throw new Error("This reel is already rendering.");
       idea.render = { status: "running", video_url: null, error: null };
@@ -159,9 +174,12 @@ export const fake: Api = {
       () =>
         mutate((s) => {
           const idea = s.ideas.find((i) => i.id === iid);
-          if (idea) idea.render = { status: "done", video_url: "/sample-reel.mp4", error: null };
+          if (!idea) return;
+          idea.render = fail
+            ? { status: "failed", video_url: null, error: "fal: the video model timed out after 120s." }
+            : { status: "done", video_url: "/sample-reel.mp4", error: null };
         }),
-      8000,
+      fail ? 4000 : 8000,
     );
     return copy(out as Idea);
   },

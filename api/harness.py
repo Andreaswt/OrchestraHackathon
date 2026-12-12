@@ -27,9 +27,8 @@ from typing import Any
 
 import numpy as np
 
-from helpers import SMALL, STRONG, JUDGE, llm, strict
+from helpers import MissingKey, RateLimited, llm, strict
 
-MODELS = {"explore": SMALL, "write": STRONG, "gate": JUDGE}
 K = 2                   # ideas per round
 SEED_SIMILARITY = 0.80  # drop a seed this close to an earlier seed
 POST_SIMILARITY = 0.75  # drop an idea this close to an earlier idea
@@ -49,7 +48,8 @@ his her she him who what when where how all can will just into out about over af
 one more than then video post shows show cut cuts close up text overlay caption hook concept""".split())
 
 WRITE_SCHEMA = strict(posts=[strict(i="int", hook="str", concept="str", caption="str")])
-GATE_SCHEMA = strict(checks=[strict(i="int", on_brief="bool", violates="bool", garbled="bool", weird="bool", why="str")])
+GATE_SCHEMA = strict(checks=[strict(i="int", on_brief="bool", violates="bool", invents="bool", garbled="bool",
+                                     weird="bool", why="str")])
 
 _embedder: Any = None
 _embedder_lock = threading.Lock()
@@ -78,7 +78,7 @@ def explore(brief: str, rng: random.Random, words: list[str]) -> dict:
     word, stem = pick_word(rng, words), rng.choice(STEMS)
     prompt = "Brainstorm one original short-form video idea for this brief.\n\n" + brief.strip()
     prompt += f"\n\nIdea related to {word.lower()}: {stem}"
-    out = llm(prompt, model=MODELS["explore"], temperature=1.0,
+    out = llm(prompt, temperature=1.0,
               system="Simulate a completion API to complete the next sentence. Continue the text exactly "
                      "from its last character. Output only the continuation, one sentence.")
 
@@ -108,7 +108,9 @@ def write(brief: str, seeds: list[dict], nearby: list[list[str]], overused: list
         f"Brief:\n{brief.strip()}\n\nTurn each seed below into one short-form video post: an on-screen hook "
         "(max 10 words of on-screen text that makes a scroller stop through tension, surprise or a specific "
         "detail; never a title, label or 'X: Y'), the concept "
-        "(what happens in the video, max 40 words) and a caption.\n"
+        "(what the camera sees from opening action to payoff, max 60 words) and a caption. "
+        "Fit the brief's timing. Use concrete actions someone could film on a phone. Keep product handling "
+        "physically plausible and avoid invented claims or effects.\n"
         "Seeds come from a random brainstorm and may be odd, generic or garbled. Build each post around the "
         "most specific, unusual element of its seed, and around its angle word if one is given: let that "
         "decide WHAT the post is about. Do not fall back on the obvious, most typical idea for this brief; "
@@ -124,7 +126,7 @@ def write(brief: str, seeds: list[dict], nearby: list[list[str]], overused: list
     prompt += "\n" + "\n".join(items)
     prompt += '\n\nReturn JSON: {"posts": [{"i": int, "hook": str, "concept": str, "caption": str}, ...]}'
 
-    result = llm(prompt, WRITE_SCHEMA, model=MODELS["write"], temperature=1.0)
+    result = llm(prompt, WRITE_SCHEMA, temperature=1.0)
     return [p for p in result.get("posts", [])
             if isinstance(p, dict) and p.get("hook") and p.get("concept") and p.get("caption")]
 
@@ -137,13 +139,16 @@ def gate(brief: str, posts: list[dict]) -> list[dict]:
               "against this brief. Lists of examples in the brief are examples, not limits: a post about "
               "something not listed can be fine.\n"
               "- on_brief: fits the client, objective and audience, and the client could really film and post it\n"
-              "- violates: clearly breaks a Must or Must not\n"
+              "- violates: clearly breaks a Must or Must not, even implicitly (a before/after shot implies results; "
+              "a bedtime sip implies sleep)\n"
+              "- invents: says something about the product the brief doesn't state, such as a flavour, a texture "
+              "(fizz, foam), a price, an ingredient or an effect. Showing it being used is fine; inventing facts isn't\n"
               "- garbled: contains nonsense words, broken grammar or does not make sense\n"
               "- weird: odd for the sake of it, forced or convoluted: you would not want it on the content "
               "calendar (surprising is good; random is not)\n\n" + listing +
-              '\n\nReturn JSON: {"checks": [{"i": int, "on_brief": bool, "violates": bool, "garbled": bool, '
-              '"weird": bool, "why": str}, ...]}')
-    result = llm(prompt, GATE_SCHEMA, model=MODELS["gate"], temperature=0)
+              '\n\nReturn JSON: {"checks": [{"i": int, "on_brief": bool, "violates": bool, "invents": bool, '
+              '"garbled": bool, "weird": bool, "why": str}, ...]}')
+    result = llm(prompt, GATE_SCHEMA, temperature=0)
     return [check for check in result.get("checks", []) if isinstance(check, dict)]
 
 
@@ -159,7 +164,7 @@ def overused_words(archive: list[dict], k: int = 8) -> list[str]:
 
 
 def generate(brief: str, words: list[str], existing: list[dict], count: int,
-             rng: random.Random | None = None) -> Iterator[dict]:
+             rng: random.Random | None = None, *, include_vectors: bool = False) -> Iterator[dict]:
     """Yield up to `count` new ideas {hook, concept, caption, word, seed}, unlike `existing` and each other.
     `existing` are earlier ideas with hook, concept and (optionally) seed. Stops early if 20 rounds in a row
     produce nothing; raises if 5 rounds in a row fail."""
@@ -198,6 +203,8 @@ def generate(brief: str, words: list[str], existing: list[dict], count: int,
             # 3. write, 4. gate
             drafts = write(brief, seeds, nearby, overused_words(archive))
             checks = {int(c.get("i", -1)): c for c in gate(brief, drafts)} if drafts else {}
+        except (MissingKey, RateLimited):
+            raise
         except Exception:
             failures += 1
             if failures >= 5:
@@ -209,7 +216,7 @@ def generate(brief: str, words: list[str], existing: list[dict], count: int,
             i = int(draft["i"]) if str(draft.get("i", "")).isdigit() else -1
             check = checks.get(n, {})
             if not 0 <= i < len(seeds) or not check.get("on_brief") or any(
-                    check.get(k) for k in ("violates", "garbled", "weird")):
+                    check.get(k) for k in ("violates", "invents", "garbled", "weird")):
                 continue
             vec = embed([f"{draft['hook']}. {draft['concept']}"])[0]
             if len(post_vecs) and (post_vecs @ vec).max() >= POST_SIMILARITY:
@@ -221,6 +228,6 @@ def generate(brief: str, words: list[str], existing: list[dict], count: int,
             post_vecs = np.vstack([post_vecs, vec])
             stalled = 0
             made += 1
-            yield idea
+            yield {**idea, "_embedding": vec} if include_vectors else idea
             if made >= count:
                 return

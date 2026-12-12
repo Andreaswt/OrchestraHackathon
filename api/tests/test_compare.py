@@ -10,7 +10,7 @@ import pytest
 
 import compare
 import helpers
-from test_api import BRIEF, FakeGroq
+from test_api import BRIEF, FakeLLM
 
 DIFFERENT = [("Marathon at dawn", "A runner crosses the finish line as the sun rises over the Thames."),
              ("Grandma's first selfie", "An 80-year-old learns the front camera and laughs at her own face."),
@@ -24,7 +24,7 @@ def fake_naive(posts):
     cycle = itertools.cycle(posts)
 
     def chat(model, messages, temperature, response_format=None):
-        assert model == compare.NAIVE_MODEL and messages[-1]["content"].startswith(compare.NAIVE_PROMPT)
+        assert model == helpers.LLM_MODEL and messages[-1]["content"].startswith(compare.NAIVE_PROMPT)
         hook, concept = next(cycle)
         return json.dumps({"hook": hook, "concept": concept, "caption": "c"})
     return chat
@@ -43,7 +43,7 @@ def test_very_different_posts_are_n_ideas(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_compare_writes_the_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    fake = FakeGroq()
+    fake = FakeLLM()
     naive_chat = fake_naive([DIFFERENT[0]])
     monkeypatch.setattr(helpers, "chat", lambda m, msgs, t, rf=None: (
         naive_chat if msgs[-1]["content"].startswith(compare.NAIVE_PROMPT) else fake)(m, msgs, t, rf))

@@ -2,7 +2,7 @@
 
     cp .env.example .env      # add keys
     uv sync
-    uv run uvicorn main:app --port 8000
+    uv run uvicorn main:app --port 8123
     uv run pytest -q          # no keys or network needed
 
 `main.py` endpoints (CONTRACT.md) · `db.py` SQLite · `harness.py` idea generation (the owner's pipeline, cut down)

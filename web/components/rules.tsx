@@ -80,7 +80,7 @@ export function Rules({ rules, onSave }: { rules: R; onSave: (patch: Partial<R>)
   return (
     <div className="space-y-3">
       <Group title="Audience">
-        <Line label="Test videos too" hint="after rendering">
+        <Line label="Estimate retention" hint="LLM judges the concept after rendering">
           <Toggle on={rules.test_videos} labels={["On", "Off"]} disabled={saving} onSave={(v) => save({ test_videos: v })} />
         </Line>
       </Group>
@@ -90,15 +90,15 @@ export function Rules({ rules, onSave }: { rules: R; onSave: (patch: Partial<R>)
           <NumberPill value={rules.render_above} min={0} max={100} suffix="%" disabled={saving} onSave={(n) => save({ render_above: n })} />
         </Line>
         <Line label="Max renders per batch" hint="protects fal credits">
-          <NumberPill value={rules.max_renders} min={0} max={50} disabled={saving} onSave={(n) => save({ max_renders: n })} />
+          <NumberPill value={rules.max_renders} min={0} max={20} disabled={saving} onSave={(n) => save({ max_renders: n })} />
         </Line>
-        <Line label="Post-ready when video scores above" hint="video test">
+        <Line label="Ready at or above" hint="video test">
           <NumberPill value={rules.post_above} min={0} max={100} suffix="%" disabled={saving} onSave={(n) => save({ post_above: n })} />
         </Line>
       </Group>
 
       <Group title="Schedule">
-        <Line label="New batch" hint="fresh inspiration from the site and trends">
+        <Line label="New batch" hint="uses the saved brand brief">
           <Toggle on={rules.weekly} labels={["Mondays 9:00", "Off"]} disabled={saving} onSave={(v) => save({ weekly: v })} />
         </Line>
         <Line label="Ideas per batch" hint="how many the fetcher writes">

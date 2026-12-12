@@ -7,8 +7,10 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Reel Room",
+  title: "ReelLab",
+  applicationName: "ReelLab",
   description: "A small team of assistants that makes, tests and renders reels for your brand.",
+  icons: { apple: { url: "/reellab-mark.png", sizes: "180x180" } },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

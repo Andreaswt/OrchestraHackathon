@@ -7,3 +7,6 @@ __pycache__/
 api/data/
 *.db
 .nodeterm/
+
+/.handoff-local/
+/web/public/local-renders/

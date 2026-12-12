@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, BRANDS_CHANGED } from "@/lib/api";
@@ -17,40 +18,6 @@ export function Avatar({ name, size = 22 }: { name: string; size?: number }) {
     </span>
   );
 }
-
-const ASSISTANTS: { name: string; stages: Stage[]; icon: React.ReactNode }[] = [
-  {
-    name: "Inspiration fetcher",
-    stages: ["ideas"],
-    icon: (
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
-        <circle cx="8" cy="8" r="6.2" />
-        <path d="M1.8 8h12.4M8 1.8c1.8 1.9 2.6 3.9 2.6 6.2S9.8 12.3 8 14.2M8 1.8C6.2 3.7 5.4 5.7 5.4 8s.8 4.3 2.6 6.2" />
-      </svg>
-    ),
-  },
-  {
-    name: "Audience tester",
-    stages: ["script_test", "video_test"],
-    icon: (
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
-        <circle cx="6" cy="5.5" r="2.3" />
-        <path d="M1.8 13.5c.4-2.4 2-3.7 4.2-3.7s3.8 1.3 4.2 3.7" />
-        <path d="M10.6 3.4a2.2 2.2 0 0 1 0 4.2M12 9.9c1.2.5 2 1.7 2.2 3.6" />
-      </svg>
-    ),
-  },
-  {
-    name: "Reel renderer",
-    stages: ["rendering"],
-    icon: (
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
-        <rect x="4" y="1.8" width="8" height="12.4" rx="1.6" />
-        <path d="M7.2 6.3v3.4L9.8 8z" fill="currentColor" stroke="none" />
-      </svg>
-    ),
-  },
-];
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -81,16 +48,19 @@ export function Sidebar() {
   }, [running]);
 
   const activeId = pathname.startsWith("/p/") ? pathname.slice(3) : null;
+  const wordmark = <>
+    <Image src="/reellab-mark.png" alt="" width={28} height={28} className="shrink-0" />
+    <span className="text-[15px] font-semibold tracking-tight">ReelLab</span>
+  </>;
 
   const body = (
     <>
       <Link href="/" className="flex items-center gap-2.5 px-2 py-1">
-        <span className="flex size-7 items-center justify-center rounded-full bg-[#9a5b2c] text-xs font-semibold text-white">R</span>
-        <span className="text-[15px] font-semibold tracking-tight">Reel Room</span>
+        {wordmark}
       </Link>
 
       <Link
-        href="/"
+        href="/new"
         className="mt-4 rounded-xl border border-line bg-white py-2 text-center text-sm font-medium shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-white/70"
       >
         + New project
@@ -98,7 +68,7 @@ export function Sidebar() {
 
       <p className="mt-6 px-2 text-xs text-muted">Projects</p>
       <nav className="mt-1.5 flex flex-col gap-0.5">
-        {pathname === "/" && (
+        {(pathname === "/" || pathname === "/new") && (
           <div className="flex items-center gap-2.5 rounded-lg bg-black/[0.05] px-2 py-1.5 text-sm">
             <span className="inline-flex size-[22px] items-center justify-center rounded-md bg-[#6d4bd8] text-[11px] font-semibold text-white">N</span>
             <span className="flex-1">New project</span>
@@ -141,19 +111,6 @@ export function Sidebar() {
         })}
       </nav>
 
-      <p className="mt-6 px-2 text-xs text-muted">Your Assistants</p>
-      <div className="mt-1.5 flex flex-col gap-0.5">
-        {ASSISTANTS.map((a) => {
-          const live = a.stages.some((s) => stages.includes(s));
-          return (
-            <div key={a.name} className="flex items-center gap-2.5 px-2 py-1.5 text-sm">
-              <span className="text-muted">{a.icon}</span>
-              <span className="flex-1">{a.name}</span>
-              {live && <span className="size-1.5 animate-pulse rounded-full bg-pass" title="Working" />}
-            </div>
-          );
-        })}
-      </div>
     </>
   );
 
@@ -168,7 +125,7 @@ export function Sidebar() {
           <svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" strokeWidth="1.4">
             <path d="M3 5h12M3 9h12M3 13h12" />
           </svg>
-          <span className="text-[15px] font-semibold tracking-tight">Reel Room</span>
+          {wordmark}
         </button>
       </div>
       {open && (

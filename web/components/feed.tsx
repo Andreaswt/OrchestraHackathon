@@ -31,7 +31,7 @@ export function Feed({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-4 sm:flex-row">
+      <div key={reel.id} className="animate-rise flex flex-1 flex-col items-center justify-center gap-4 py-4 sm:flex-row">
         <button
           onClick={() => setMuted((m) => !m)}
           className="relative aspect-[9/16] h-[min(470px,60dvh)] shrink-0 overflow-hidden rounded-[34px] border-[7px] border-[#1b1b1b] text-left"
@@ -68,7 +68,7 @@ export function Feed({
             <div className="rounded-xl border border-line bg-white px-3 py-2.5">
               <p className="text-xl font-semibold tracking-tight">{test.score}%</p>
               <p className="text-[11px] leading-tight text-muted">
-                {reel.video_test ? "watched to the end" : "would stop"} <Sim test={test} />
+                {reel.video_test ? "retention estimate" : "script score"} <Sim test={test} />
               </p>
             </div>
           )}

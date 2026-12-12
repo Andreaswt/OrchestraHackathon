@@ -1,4 +1,13 @@
-import type { Idea, Rules } from "./types";
+import type { Idea, Render, Rules } from "./types";
+
+export function renderProgress(render: Render | null | undefined) {
+  switch (render?.phase) {
+    case "queued": return "In render queue";
+    case "generating": return "Generating video…";
+    case "finalizing": return "Getting video…";
+    default: return "Rendering…";
+  }
+}
 
 /** "now", "2m", "3h", "1d", "1w" */
 export function ago(iso: string, now: number) {
@@ -31,7 +40,8 @@ function hash(s: string) {
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h;
 }
-export const avatarColor = (name: string) => AVATARS[hash(name) % AVATARS.length];
+const brandColors: Record<string,string> = { Creia: "#0f766e", PerfectTed: "#4d7c0f", "Ramen Club": "#7c3aed" };
+export const avatarColor = (name: string) => brandColors[name] ?? AVATARS[hash(name) % AVATARS.length];
 export const tileColor = (id: string) => TILES[hash(id) % TILES.length];
 
 /** Pipeline sections, derived exactly as CONTRACT.md says. */
@@ -44,8 +54,7 @@ export function sections(ideas: Idea[], rules: Rules) {
     ready: ideas.filter(
       (i) =>
         i.render?.status === "done" &&
-        (!rules.test_videos || (i.video_test?.score ?? -1) >= rules.post_above) &&
-        i.decision !== "sent_back",
+        (i.decision === "post_ready" || (!rules.test_videos && i.decision === null)),
     ),
     feed: ideas.filter((i) => i.render?.status === "done" && i.decision === null),
   };

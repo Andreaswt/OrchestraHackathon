@@ -6,7 +6,7 @@ import { sections, tileColor } from "@/lib/ui";
 /** "simulated" sits on every score while Brox is mocked. */
 export function Sim({ test, dark }: { test: Test | null; dark?: boolean }) {
   if (test?.source !== "simulated") return null;
-  return <span className={`text-[9px] tracking-wide ${dark ? "text-white/45" : "text-faint"}`}>simulated</span>;
+  return <span className={`text-[9px] tracking-wide ${dark ? "text-white/45" : "text-faint"}`}>LLM</span>;
 }
 
 function Section({ title, count, meta, children }: { title: string; count: number; meta: string; children: React.ReactNode }) {
@@ -133,7 +133,7 @@ export function Pipeline({
         </Row>
       </Section>
 
-      <Section title="Ready to post" count={s.ready.length} meta={r.test_videos ? "video tested" : "script tested"}>
+      <Section title="Ready to post" count={s.ready.length} meta={r.test_videos ? "LLM estimate" : "script tested"}>
         <Row height="h-[176px]" reserve={reserve} empty="Nothing ready yet.">
           {s.ready.map((i) => {
             const t = r.test_videos ? i.video_test : i.script_test;
@@ -143,7 +143,7 @@ export function Pipeline({
                 idea={i}
                 test={t}
                 onOpen={() => onOpen(i.id)}
-                label={t ? `${t.score}% ${r.test_videos ? "watch" : "stop"}` : ""}
+                label={t ? `${t.score}% ${r.test_videos ? "estimate" : "script"}` : ""}
               />
             );
           })}
@@ -208,8 +208,8 @@ export function Detail({
             <span className="mt-2.5 inline-block rounded-md bg-[#fbefd0] px-2 py-0.5 text-[11px] text-[#7a5a12]">Seed: {idea.word}</span>
           )}
           <div className="mt-3 flex gap-2">
-            <ScoreBox test={idea.script_test} what="script: would stop" />
-            <ScoreBox test={idea.video_test} what="video: watched to end" />
+            <ScoreBox test={idea.script_test} what="script score" />
+            <ScoreBox test={idea.video_test} what="estimated retention" />
           </div>
           <div className="mt-3 flex h-8 items-center gap-3 text-[12px]">
             {(!r || r.status === "failed") && (
@@ -223,7 +223,7 @@ export function Detail({
         </div>
       </div>
 
-      <h4 className="mt-5 mb-2 text-[13px] font-semibold">What the audience said</h4>
+      <h4 className="mt-5 mb-2 text-[13px] font-semibold">LLM panel feedback</h4>
       {reactions.length === 0 && <p className="text-[13px] text-faint">Not tested yet.</p>}
       <ul className="space-y-1.5">
         {reactions.map((x, n) => (

@@ -1,7 +1,7 @@
 """Naive vs harness on one brief: how many distinct ideas does each give in N posts?
 
     uv run compare.py briefs/corner.md --n 50      ->  data/compare-corner.json
-    uv run compare.py <project id> --n 50          ->  data/compare-<project name>.json
+    uv run compare.py <brand id> --n 50            ->  data/compare-<brand name>.json
 
 Naive is the take-home's naive.py (same prompt, independent calls, on the harness's writer model). The harness is harness.generate
 with empty memory. Ideas are counted as the take-home's evaluate.py counts them: "hook. concept" embedded with
@@ -24,10 +24,9 @@ import numpy as np
 
 import db
 import harness
-from helpers import STRONG, MissingKey, key, llm
+from helpers import MissingKey, llm, require_text_provider
 
 THRESHOLD = 0.61
-NAIVE_MODEL = STRONG   # naive.py used gpt-4o-mini (OpenRouter); here: the harness's own writer
 NAIVE_PROMPT = ("You are a brilliant creative director. Write one short-form video post for this "
                 "brief: an on-screen hook (max 10 words), the concept (what happens in the video, "
                 "max 40 words) and a caption. Be original.\n\n")
@@ -37,7 +36,7 @@ POST_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["ho
 
 def naive_post(brief: str) -> dict[str, str] | None:
     try:
-        post = llm(NAIVE_PROMPT + brief, schema=POST_SCHEMA, model=NAIVE_MODEL)
+        post = llm(NAIVE_PROMPT + brief, schema=POST_SCHEMA)
         return {k: str(post[k]) for k in ("hook", "concept", "caption")}
     except Exception as e:   # like naive.py: a failed run is skipped, not fatal
         print(f"naive post failed: {e}", file=sys.stderr)
@@ -68,15 +67,15 @@ def distinct_curve(posts: list[dict[str, Any]], threshold: float = THRESHOLD) ->
 
 
 def load(target: str) -> tuple[str, str, list[str]]:
-    """(name, brief, words) from a brief file or a project id."""
+    """(name, brief, words) from a brief file or a brand id."""
     path = Path(target)
     if path.suffix == ".md" and path.exists():
         return path.stem, path.read_text(), []
     db.init()
-    project = db.get_project(target)
-    if not project:
-        raise SystemExit(f"{target} is neither a brief .md file nor a project id in {db.PATH}.")
-    return re.sub(r"[^a-z0-9]+", "-", project["name"].lower()).strip("-"), project["brief"], project["words"]
+    brand = db.get_brand(target)
+    if not brand:
+        raise SystemExit(f"{target} is neither a brief .md file nor a brand id in {db.PATH}.")
+    return re.sub(r"[^a-z0-9]+", "-", brand["name"].lower()).strip("-"), brand["brief"], brand["words"]
 
 
 def compare(name: str, brief: str, words: list[str], n: int, out_dir: Path = db.PATH.parent) -> dict[str, Any]:
@@ -94,11 +93,11 @@ def compare(name: str, brief: str, words: list[str], n: int, out_dir: Path = db.
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("target", help="a brief .md file or a project id")
+    ap.add_argument("target", help="a brief .md file or a brand id")
     ap.add_argument("--n", type=int, default=50)
     args = ap.parse_args()
     try:
-        key("GROQ_API_KEY")
+        require_text_provider()
     except MissingKey as e:
         raise SystemExit(str(e))
     name, brief, words = load(args.target)

@@ -1,6 +1,8 @@
 # Groq: models, limits, and what a batch costs
 
-All LLM calls go through `api/helpers.py` to Groq (`https://api.groq.com/openai/v1`, key `GROQ_API_KEY`).
+This document records the earlier Groq experiments. ReelLab now uses OpenAI for text requests. See the [current setup](../README.md).
+
+The model allocations and measurements below are from the earlier Groq-first configuration.
 
 ## Models (from `GET /v1/models` with our key, 2026-12-12)
 Chat models available: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-safeguard-20b`,
@@ -9,11 +11,14 @@ qwen3.8-27b (https://console.groq.com/docs/structured-outputs). We use strict js
 
 | role | model | why |
 |---|---|---|
-| explore (rough seed) | `openai/gpt-oss-20b` | small and fast; ~0.4 s a call |
-| write, URL brief, audience panel, compare's naive | `openai/gpt-oss-120b` | the strongest model on the list |
-| gate | `qwen/qwen3.8-27b` | strong enough, and a separate per-minute budget |
+| explore, gate, audience panel | `qwen/qwen3.8-27b` | best on each quality test: docs/quality.md |
+| write, URL brief, compare's naive | `openai/gpt-oss-120b` | the strongest writer on the list |
 
-**Each model has its own rate limit**, so spreading the roles over three models triples the per-minute budget.
+(Until 2026-12-12 explore was gpt-oss-20b and the gate qwen: docs/quality.md explains the change. The measurements
+below are from that earlier setup.)
+
+**Each model has its own rate limit.** Qwen carries explore, gate and panel on one 8K tokens/min budget, which makes it the bottleneck (docs/quality.md, "Trade-off").
+Reel Room automatically falls back from GPT-OSS 120B to GPT-OSS 20B when Groq reports a longer quota wait or repeated rate limits. Chat tool calls and structured draft requests both use this fallback.
 gpt-oss models run with `reasoning_effort: "low"`: their reasoning tokens count against the token budget.
 
 ## Limits for this key

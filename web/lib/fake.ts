@@ -1,4 +1,4 @@
-// In-browser stand-in for the API, used when NEXT_PUBLIC_API_URL is unset.
+// In-browser stand-in for the API, only used with NEXT_PUBLIC_DEMO=1.
 // Same shapes as CONTRACT.md v2. It plays the whole loop on its own:
 // ideas -> script_test -> rendering -> video_test in ~20s, ticking off the steps of the
 // chat message that started it. The chat answers from a few canned patterns.
@@ -19,11 +19,23 @@ const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
+function requestedDuration(text: string) {
+  const match = text.match(/^(?:please\s+)?(?:(?:make (?:it|them|the videos?)|use|set (?:the )?(?:video )?length to)\s+)?(-?\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)(?:\s+(?:each|per video|instead|please))*[.!?]?$/i)
+    ?? text.match(/\b(\d+)[ -]+second(?:s per video| videos?\b| drafts?\b)/i);
+  if (!match) return undefined;
+  const seconds = Number(match[1]);
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 15) {
+    throw new Error("Choose a whole video length between 1 and 15 seconds.");
+  }
+  return seconds;
+}
+
 const RULES: Rules = {
   seeds: "brand+wild",
   ideas_per_batch: 12,
   render_above: 70,
   max_renders: 5,
+  video_duration: 15,
   test_videos: true,
   post_above: 75,
   weekly: false,
@@ -48,13 +60,19 @@ function seed(): State {
   return {
     brands: [creia, ted, ramen],
     projects: [
-      newProject(creia.id, "Exam season reels", "exam season", 2 * MIN),
+      { ...newProject(creia.id, "Exam season reels", "Exam season", 2 * MIN), id: "exam-season" },
       newProject(creia.id, "Commuter angle", "commuters", DAY),
       newProject(ted.id, "Summer launch", "", 3 * DAY),
       newProject(ramen.id, "Late night menu", "", 7 * DAY),
     ],
-    ideas: [],
-    messages: [],
+    ideas: sampleReels(),
+    messages: [
+      { ...assistant("exam-season", "Make 500 reels for the exam season push."), role: "user" },
+      assistant("exam-season", "Done. 500 videos made and tested. 212 are ready.", [
+        { label: "Wrote 1,400 ideas, kept 500", done: true },
+        { label: "Rendered and tested on 20 twins", done: true },
+      ]),
+    ],
   };
 }
 
@@ -63,7 +81,20 @@ function save(s: State) {
 }
 function load(): State {
   const raw = sessionStorage.getItem(KEY);
-  if (raw) return JSON.parse(raw) as State;
+  if (raw) {
+    const state = JSON.parse(raw) as State;
+    for (const project of state.projects) project.rules.video_duration ??= RULES.video_duration;
+    if (!state.projects.some(p => p.id === "exam-season")) {
+      const demo = seed();
+      const old = state.projects.find(p => p.name === "Exam season reels");
+      if (old && ![...state.messages, ...state.ideas].some(i => i.project_id === old.id)) old.id = "exam-season";
+      else state.projects.push({...demo.projects[0], brand_id: old?.brand_id ?? state.brands[0].id});
+      state.ideas.push(...demo.ideas);
+      state.messages.push(...demo.messages);
+      save(state);
+    }
+    return state;
+  }
   const s = seed();
   save(s);
   return s;
@@ -117,6 +148,29 @@ function makeTest(score: number, n0: number, video: boolean): Test {
   return { score, reactions: video ? reactions.slice(0, 3) : reactions, source: "simulated" };
 }
 
+function sampleReels(): Idea[] {
+  return Array.from({length: 500}, (_, n) => {
+    const base = IDEAS[n % IDEAS.length];
+    const rank = n * 137 % 500;
+    const score = n === 0 ? 81 : rank < 212 ? 75 + rank % 12 : 63 + rank % 12;
+    const count = n % 13 === 0 || n % 11 === 4 ? 3 : n % 7 === 2 ? 2 : 1;
+    const revisions = Array.from({length: count}, (_, index) => ({
+      score: score - [0,5,13][count-index-1], script: score + 3 - (count-index-1)*4,
+      prompt: ["Vertical 9:16, handheld. " + base.concept, "Open on the action, then cut to the product.", "Same as v2, 6 seconds, faster first cut."][index],
+      change: ["", "Twins wanted the action earlier.", "Twins said it felt long, so it was cut to 6 seconds."][index],
+    }));
+    const video = makeTest(score,n,true);
+    if (!n) {
+      video.reactions[0].text = "That bus is my commute.";
+      video.reactions[1].text = "Feels real, not an ad.";
+    }
+    return {...base, id: "sample-"+n, project_id:"exam-season", created_at:iso(),
+      script_test:makeTest(score+3,n,false), video_test:video, revisions,
+      render:{status:"done",video_url:null,error:null},
+      autoReady:rank < 212, decision:rank < 212 ? "post_ready" : rank < 243 ? "sent_back" : null};
+  });
+}
+
 function setSteps(msgId: string | null, steps: Message["steps"]) {
   if (!msgId) return;
   mutate((s) => {
@@ -132,24 +186,25 @@ function nextMonday9() {
   return d.toISOString();
 }
 
-async function runBatch(pid: string, msgId: string | null) {
+async function runBatch(pid: string, msgId: string | null, draftsOnly = false, requestedCount?: number) {
   const { rules, brand, offset } = mutate((s) => {
     const p = findProject(s, pid);
     Object.assign(p, { stage: "ideas", error: null });
     const brand = s.brands.find((b) => b.id === p.brand_id)?.name ?? "the brand";
     return { rules: p.rules, brand, offset: s.ideas.filter((i) => i.project_id === pid).length };
   });
+  const batchId = msgId ?? uid();
   const ids: string[] = [];
   const steps: Message["steps"] = [{ label: `Writing ideas from ${brand}'s site and trends`, done: false }];
   setSteps(msgId, steps);
 
-  for (let n = 0; n < rules.ideas_per_batch; n++) {
+  for (let n = 0; n < (requestedCount ?? rules.ideas_per_batch); n++) {
     await wait(700);
     const base = IDEAS[(offset + n) % IDEAS.length];
     const id = uid();
     ids.push(id);
     mutate((s) =>
-      s.ideas.unshift({ ...base, id, project_id: pid, script_test: null, render: null, video_test: null, decision: null, created_at: iso() }),
+      s.ideas.unshift({ ...base, id, project_id: pid, batch_id: batchId, script_test: null, render: null, video_test: null, decision: null, created_at: iso() }),
     );
   }
   steps[0] = { label: `Wrote ${ids.length} ideas from ${brand}'s site and trends`, done: true };
@@ -163,7 +218,7 @@ async function runBatch(pid: string, msgId: string | null) {
   }
   const scored = load().ideas.filter((i) => ids.includes(i.id));
   const passed = scored.filter((i) => (i.script_test?.score ?? 0) >= rules.render_above);
-  const chosen = [...passed].sort((a, b) => (b.script_test?.score ?? 0) - (a.script_test?.score ?? 0)).slice(0, rules.max_renders);
+  const chosen = [...passed].sort((a, b) => (b.script_test?.score ?? 0) - (a.script_test?.score ?? 0)).slice(0, draftsOnly ? 0 : rules.max_renders);
   steps[1] = { label: `${passed.length} passed the audience test`, done: true };
 
   if (chosen.length > 0) {
@@ -197,7 +252,7 @@ async function runBatch(pid: string, msgId: string | null) {
       }
       steps[3] = { label: "Tested the videos on 20 twins", done: true };
     }
-  } else {
+  } else if (!draftsOnly) {
     steps.push({ label: `Nothing scored above ${rules.render_above}%, so nothing was rendered`, done: true });
   }
   setSteps(msgId, steps);
@@ -352,23 +407,67 @@ export const fake: Api = {
 
   async sendMessage(id, text) {
     await wait(900);
+    const draftRequest = /\b(?:generate|write|create|make)\b.*\bdrafts?\b/i.test(text);
+    const count = draftRequest ? Number(text.match(/\b(\d+)\s+drafts?\b/i)?.[1]) : NaN;
+    const duration = requestedDuration(text);
     const { user, msg, startBatch } = mutate((s) => {
       const user: StoredMessage = { id: uid(), project_id: id, role: "user", text, steps: [], created_at: iso() };
-      const r = reply(s, id, text);
+      const project = findProject(s, id);
+      if (duration !== undefined) {
+        if (project.stage) throw new Error("Wait for the current draft job to finish before changing the video length.");
+        project.rules.video_duration = duration;
+      }
+      const r = duration !== undefined && !draftRequest
+        ? {msg: assistant(id, `Future videos are set to **${duration} ${duration === 1 ? "second" : "seconds"} per video**.`), startBatch: false}
+        : reply(s, id, draftRequest ? "start draft batch" : text);
       s.messages.push(user, r.msg);
       if (r.startBatch) findProject(s, id).stage = "ideas";
       return { user, ...r };
     });
-    if (startBatch) void runBatch(id, msg.id);
+    if (startBatch) void runBatch(id, msg.id, true, count >= 1 && count <= 50 ? count : undefined);
     return copy([user, msg]);
   },
 
-  async startBatch(id) {
-    await wait(150);
-    if (findProject(load(), id).stage) throw new Error("A batch is already running.");
-    mutate((s) => (findProject(s, id).stage = "ideas"));
-    void runBatch(id, null);
-    return copy(findProject(load(), id));
+  async prepareBrief(id, text, fresh, signal) {
+    await wait(300);
+    signal?.throwIfAborted();
+    const match = text.match(/\b(\d+)\s+drafts?\b/i);
+    const duration = requestedDuration(text);
+    if (match && (+match[1] < 1 || +match[1] > 50)) throw new Error("Choose between 1 and 50 drafts.");
+    return mutate(s => {
+      const project = findProject(s, id);
+      if (duration !== undefined) {
+        if (project.stage) throw new Error("Wait for the current draft job to finish before changing the video length.");
+        project.rules.video_duration = duration;
+      }
+      const existing = s.messages.find(m => m.project_id === id && m.draft_brief);
+      const count = match ? +match[1] : fresh ? null : existing?.draft_brief?.count ?? null;
+      const previous = !fresh ? existing?.text.split("\n\n").slice(1)
+        .filter(line => !/^\*\*\d+ seconds? per video\*\*$/.test(line)).join("\n\n") : "";
+      if (existing) delete existing.draft_brief;
+      const user = {...assistant(id, text), role: "user" as const};
+      const seconds = project.rules.video_duration;
+      const brief = {...assistant(id, `**Draft brief**\n\n**${seconds} ${seconds === 1 ? "second" : "seconds"} per video**\n\n${[previous,text].filter(Boolean).join("\n\n")}`),
+        draft_brief: {count}};
+      s.messages.push(user, brief);
+      return copy([user, brief]);
+    });
+  },
+
+  async approveBrief(id, messageId) {
+    const {message, count, project} = mutate(s => {
+      const project = findProject(s, id);
+      const brief = s.messages.find(m => m.project_id === id && m.id === messageId);
+      if (!brief?.draft_brief?.count || project.stage) throw new Error("Review the latest brief and try again.");
+      const count = brief.draft_brief.count;
+      delete brief.draft_brief;
+      project.stage = "ideas";
+      const message = assistant(id, `Generating and audience testing ${count} drafts.`);
+      s.messages.push(message);
+      return {message, count, project: copy(project)};
+    });
+    void runBatch(id, message.id, true, count);
+    return project;
   },
 
   async listIdeas(id) {
@@ -381,10 +480,12 @@ export const fake: Api = {
     return mutate((s) => {
       const i = findIdea(s, ideaId);
       i.decision = decision;
+      i.autoReady = false;
       return copy(i);
     });
   },
 
+  async improve() { throw new Error("Revisions require the live API."); },
   async render(ideaId) {
     await wait(200);
     const out = mutate((s) => {
